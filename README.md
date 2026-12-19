@@ -1,10 +1,18 @@
 # Inference Math
 
-**Huanfei Zong (宗焕斐)** · v0.2.0 · Python 3.10+ · No runtime dependencies
+**Huanfei Zong (宗焕斐)** · Core package v0.2.0 · Python 3.10+ · No core runtime dependencies
 
 When can a scheduler safely remove a full fragment from a long job? How much can a mixed-rank planner infer from aggregate activity counts? This repository pairs each question with a mathematical model, an exact result, a Python implementation and independent checks.
 
-## Four notes in two lines of work
+## Expert cache diagnostics
+
+Which cache decisions caused extra expert loads? The [standalone diagnostic](expert-cache-diagnostic/README.md) compares a completed request trace with the offline optimum under equal load costs. It attributes the excess misses to individual decisions, including losses that appear only when several experts are dropped together. For a full cache, it also finds a minimum set of swaps to repair one decision assuming optimal choices thereafter.
+
+[Python implementation](expert-cache-diagnostic/prefix_audit.py) · [Derivation](expert-cache-diagnostic/PROOF.md) · [Eight Lean lemmas](expert-cache-diagnostic/Prefix.lean) · [Tests](expert-cache-diagnostic/test_prefix.py)
+
+This tool runs offline and requires NumPy and Numba. It is separate from the installable core package. From the repository root, run `python expert-cache-diagnostic/test_prefix.py` with those dependencies installed.
+
+## Scheduling and grouping in the core package
 
 | Problem | Original result in [v0.1.0](https://github.com/zonghuanfei/inference-math/tree/v0.1.0) | Extension in v0.2.0 |
 |---|---|---|
@@ -96,4 +104,4 @@ lean -DwarningAsError=true Bounds.lean
 
 Copyright © 2026 Huanfei Zong (宗焕斐).
 
-Code, tests, configuration and code examples are available under the [MIT License](LICENSE). The original prose of the READMEs and the four research notes is available under [CC BY 4.0](LICENSES/CC-BY-4.0.txt). When reusing a note, credit the author, identify the note and version, link to [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and indicate changes. Cited works retain their own terms. See [citation metadata](CITATION.cff).
+Code, tests, configuration and code examples are available under the [MIT License](LICENSE). The original prose of the READMEs, the four core research notes and the [cache diagnostic derivation](expert-cache-diagnostic/PROOF.md) is available under [CC BY 4.0](LICENSES/CC-BY-4.0.txt). When reusing a note, credit the author, identify the note and version, link to [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and indicate changes. Cited works retain their own terms. See [citation metadata](CITATION.cff).
