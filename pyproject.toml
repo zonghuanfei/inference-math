@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inference-math"
+version = "0.1.0"
+description = "Exact reference solvers for mixed-rank bucketing and split-row scheduling"
+authors = [{ name = "Huanfei Zong" }]
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = []
+
+[tool.setuptools]
+packages = ["inference_math"]

@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "Please cite the version you used and identify the relevant research note."
+type: software
+title: "Inference Math — Mixed-rank buckets and split-row scheduling"
+authors:
+  - family-names: "Zong"
+    given-names: "Huanfei"
+version: "0.1.0"
+license: MIT
