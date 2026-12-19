@@ -4,12 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "inference-math"
-version = "0.1.0"
-description = "Exact reference solvers for mixed-rank bucketing and split-row scheduling"
+version = "0.2.0"
+description = "Exact solvers and bounds for mixed-rank grouping and split-row scheduling"
 authors = [{ name = "Huanfei Zong" }]
+readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/zonghuanfei/inference-math"
 
 [tool.setuptools]
 packages = ["inference_math"]

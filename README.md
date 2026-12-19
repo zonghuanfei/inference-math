@@ -1,61 +1,99 @@
 # Inference Math
 
-**Huanfei Zong (宗焕斐)** · Research notes and executable proofs of concept · v0.1.0
+**Huanfei Zong (宗焕斐)** · v0.2.0 · Python 3.10+ · No runtime dependencies
 
-Two small scheduling problems arise when a GPU kernel can either group work or split it. Both models have exact solutions on integer inputs. This repository contains derivations, reference code and independent enumeration tests. It requires Python 3.10 or newer and has no runtime dependencies.
+When can a scheduler safely remove a full fragment from a long job? How much can a mixed-rank planner infer from aggregate activity counts? This repository pairs each question with a mathematical model, an exact result, a Python implementation and independent checks.
 
-## What is being contributed
+## Four notes in two lines of work
 
-| Question | Specific contribution | Proof and implementation |
+| Problem | Original result in [v0.1.0](https://github.com/zonghuanfei/inference-math/tree/v0.1.0) | Extension in v0.2.0 |
 |---|---|---|
-| When does the trace justify pruning cuts in a mixed-rank LoRA bucket search? | An active-neighbor counting identity gives an exact launch-price cutoff for the Monge property on nonempty intervals. A four-rank trace forces a strict reversal of the best cut outside that regime. | [Research note H](notes/rank-buckets.md) · [Python](inference_math/buckets.py) |
-| How should a worker divide attention rows when a whole row writes its answer directly? | An exact partition characterization for a direct setup price below the split price, with a whole-row capacity test and a constructive integer layout minimizing partial writes at a fixed peak. | [Research note D](notes/direct-write.md) · [Python](inference_math/fragments.py) |
+| Split-row scheduling | [Direct writes and split costs](notes/direct-write.md) gives an exact minimum-write allocation under a load limit. [Solver](inference_math/fragments.py) | [Removing a full fragment](notes/full-fragments.md) identifies a sharp threshold for safe reduction, bounds the loss for equal setup charges and constructs a failure family for unequal charges. [Implementation](inference_math/peeling.py) |
+| Mixed-rank grouping | [A trace-based Monge criterion](notes/rank-buckets.md) uses consecutive active ranks to certify when a bucket search can restrict its cuts. [Solver](inference_math/buckets.py) | [Partial row patterns](notes/margin-patterns.md) finds the maximum number of matching rows under fixed binary margins and derives a launch-price cutoff valid for every compatible trace. [Implementation](inference_math/pattern.py) |
 
-These are the specific formulations and derivations presented here. Each note identifies existing results it uses, including the uniform-overhead packing formula and the general Monge criterion. The claims concern these mathematical models. They do not establish publication priority, GPU speedup, or performance on a particular model.
+The earlier public API remains available. Run the examples from the repository root or install locally with `python -m pip install .`. Each example runs on a CPU.
 
-## Try both examples
+## Split-row scheduling
 
-Run from the repository root or install the code locally with `python -m pip install .`. No GPU or model downloads are needed.
+An unsplit job writes its answer directly. Each fragment of a split job produces an intermediate write. The scheduler first minimizes the maximum worker load, then minimizes writes at that load.
 
 ~~~python
-from inference_math import partition, schedule
+from inference_math import at_limit, max_defect, peel, schedule
 
-trace = [
-    [0, 1, 0, 1],
-    [0, 1, 0, 1],
-    [1, 0, 1, 0],
-]
+s = schedule([4, 4, 4], workers=2, direct=1, split=3)
+assert (s.peak, s.writes) == (10, 0)
+assert tuple(map(sum, zip(*s.pages))) == (4, 4, 4)
+
+jobs = [41, 1, 1, 1]
+short, left, full = peel(jobs, workers=5, T=12, g=1, h=2)
+assert (short, left, full) == ((21, 1, 1, 1), 3, (2, 0, 0, 0))
+tail = at_limit(short, left, direct=1, split=2, limit=12)
+original = at_limit(jobs, 5, direct=1, split=2, limit=12)
+assert tail.writes + sum(full) == original.writes == 5
+assert max_defect(2, 4) == 0
+assert max_defect(2, 5) == 1
+~~~
+
+At a fixed limit $T$, each dedicated worker handles $T-h$ data units. Let $q$ be the minimum number of pieces the distinguished job needs **after** removing one such piece. The job must still require splitting. If at most $2q$ other jobs can share a worker with a split unit, the reduction preserves feasibility and changes optimal writes by exactly one. With $2q+1$ eligible jobs, feasibility can already fail. The note distinguishes this result from the worst-case write defect for equal setup charges.
+
+The reference scheduler uses exponential subset search. Start with a handful of jobs. Recompute the reduction whenever the load limit changes.
+
+## Mixed-rank grouping
+
+With a full batch trace, the planner can test the Monge inequalities directly through active-neighbor counts. The four-rank example below exhibits a strict reversal of the optimal cut. Searching all predecessors recovers cost 29.
+
+~~~python
+from inference_math import partition
+
+trace = [[0, 1, 0, 1], [0, 1, 0, 1], [1, 0, 1, 0]]
 p = partition([1, 2, 3, 4], trace, launch=2, max_buckets=2)
 assert p.certificate.threshold == 1
 assert not p.certificate.holds
 assert p.intervals == ((0, 1), (1, 4))
 assert p.cost == 29
-
-s = schedule([4, 4, 4], workers=2, direct=1, split=3)
-assert (s.peak, s.writes) == (10, 0)
-assert tuple(map(sum, zip(*s.pages))) == (4, 4, 4)
 ~~~
 
-The first example falls back to checking every predecessor. A monotonicity assumption would miss the optimal cost of 29. In the second, sending two whole rows to one worker and the third to the other is optimal. The note shows why making both setup prices equal to three changes the answer.
+With only row and column sums, ask how many rows could match a partial pattern. Here the pattern requires ones in columns 0 and 2 and a zero in column 1. Sorting the rows by degree makes the possible starts of a consecutive marked block an interval.
 
-## Verify the claims
+~~~python
+from inference_math import Pattern, universal_cutoff
+
+rows = [2, 3, 4, 4]
+columns = [3, 1, 4, 1, 4]
+p = Pattern(rows, columns, ones=[0, 2], zeros=[1])
+assert p.maximum() == 2
+assert p.starts(2) == (1, 1)
+assert universal_cutoff([4, 8, 16, 32, 64], rows, columns) == 12
+~~~
+
+Starts are zero-based and the two reported endpoints are inclusive. The cutoff guarantees the Monge inequalities for every compatible activity matrix under the multiplicity assumptions in the note.
+
+## Verify the results
+
+Run with Python assertions enabled.
 
 ~~~sh
 python -m unittest discover -s tests -v
 ~~~
 
-[The tests](tests/test_claims.py) evaluate bucket costs directly from batches and enumerate worker allocations independently of the proof. The small grids cover 2,852 binary workload and price combinations and 2,070 scheduling instances across 25,590 fixed load limits. Additional tests exercise nonuniform ranks and larger setup costs. The proof of each general statement is in its note.
+- [Original checks](tests/test_claims.py) enumerate 2,852 binary trace and price cases and 2,070 scheduling instances across 25,590 fixed load limits.
+- [Fragment checks](tests/test_peeling.py) compare 44,240 allocation pairs and check 768 members of the sharp families.
+- [Pattern checks](tests/test_pattern.py) cover 51,696 margin-pattern combinations and 2,000 larger cut tables. [Independent flow checks](tests/test_subsets.py) examine 32,504 choices of marked rows across 360 cases.
+- [Integration checks](tests/test_integration.py) reconstruct full schedules from reduced instances and compare the margin-only certificate with thresholds computed directly from traces.
 
-The split-row solver uses exponential subset search. Start with a handful of rows. Both solvers use exact integer arithmetic. Inputs, units and scope are specified in the notes.
+The notes give the proofs and distinguish their claims from earlier results. The tests check implementations. The mathematical objectives alone do not establish hardware speedups or publication priority. Reports of equivalent results are welcome, particularly with a reference to the theorem and a mapping between its assumptions and these models.
 
-## Extending the work
+## Machine-checked results
 
-A useful issue or pull request includes the smallest input that illustrates the proposed change, the expected objective and a check against an independent construction. Earlier equivalent results are welcome. Please point to a theorem or page and map its assumptions to the corresponding model here.
+[Lean proofs and scope](formal/README.md) accompany the two extensions. They cover compression of matching rows, the interval property of the cut inequalities, the deletion bound, its small-count corollary and a family attaining the packing bound. The formal proofs use Lean 4.36.0 and its standard library. Lean is optional for Python users.
+
+~~~sh
+cd formal
+lean -DwarningAsError=true Bounds.lean
+~~~
 
 ## Attribution and reuse
 
 Copyright © 2026 Huanfei Zong (宗焕斐).
 
-- The Python code, tests, configuration and code snippets are available under the [MIT License](LICENSE).
-- The original prose in this README and the two research notes is available under [Creative Commons Attribution 4.0 International](LICENSES/CC-BY-4.0.txt). For reuse of the notes, credit the author, identify the note and version, link to [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and indicate any changes.
-- The cited works retain their own terms. The software citation metadata is in [CITATION.cff](CITATION.cff).
+Code, tests, configuration and code examples are available under the [MIT License](LICENSE). The original prose of the READMEs and the four research notes is available under [CC BY 4.0](LICENSES/CC-BY-4.0.txt). When reusing a note, credit the author, identify the note and version, link to [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and indicate changes. Cited works retain their own terms. See [citation metadata](CITATION.cff).

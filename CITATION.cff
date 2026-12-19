@@ -5,5 +5,8 @@ title: "Inference Math — Mixed-rank buckets and split-row scheduling"
 authors:
   - family-names: "Zong"
     given-names: "Huanfei"
-version: "0.1.0"
-license: MIT
+version: "0.2.0"
+repository-code: "https://github.com/zonghuanfei/inference-math"
+license:
+  - MIT
+  - CC-BY-4.0
